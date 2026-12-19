@@ -1,0 +1,36 @@
+name: Build Timer IPA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and package
+        run: |
+          mkdir -p Payload/Timer.app
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos swiftc -parse-as-library -target arm64-apple-ios17.0 -sdk "$SDK" -O Timer.swift -o Payload/Timer.app/Timer
+          cat > Payload/Timer.app/Info.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>com.phamphong.timer</string>
+          <key>CFBundleExecutable</key><string>Timer</string>
+          <key>CFBundleName</key><string>Timer</string>
+          <key>CFBundleDisplayName</key><string>Timer</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>MinimumOSVersion</key><string>17.0</string>
+          <key>LSRequiresIPhoneOS</key><true/>
+          <key>UILaunchScreen</key><dict/>
+          <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+          </dict></plist>
+          EOF
+          zip -qr Timer.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Timer-IPA
+          path: Timer.ipa
