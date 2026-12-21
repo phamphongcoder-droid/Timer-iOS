@@ -11,6 +11,50 @@ struct TimerView: View {
     @State private var lastTap = ContinuousClock.now
     @State private var settings = false
     @State private var showClock = false
+    @AppStorage("clockStyle") private var clockStyle = 0
+    @AppStorage("clockFont") private var clockFont = 0
+    private func face(_ size: CGFloat) -> Font {
+        switch clockFont {
+        case 1: return .system(size: size, weight: .light)
+        case 2: return .system(size: size, weight: .medium, design: .rounded)
+        case 3: return .system(size: size, weight: .medium, design: .monospaced)
+        case 4: return .system(size: size, weight: .regular, design: .serif)
+        case 5: return .system(size: size, weight: .heavy)
+        default: return .system(size: size, weight: .medium)
+        }
+    }
+    private func clockFace(_ date: Date, size: CGFloat) -> some View {
+        let parts = Self.clockFormat.string(from: date).split(separator: ":").map(String.init)
+        return Group {
+            switch clockStyle {
+            case 1:
+                Text(parts.prefix(2).joined(separator: ":")).font(face(size))
+            case 2:
+                HStack(alignment: .firstTextBaseline, spacing: size * 0.06) {
+                    Text(parts.prefix(2).joined(separator: ":")).font(face(size))
+                    Text(parts.last ?? "00").font(face(size * 0.38)).foregroundStyle(.gray)
+                }
+            case 3:
+                HStack(spacing: size * 0.05) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { item in
+                        Text(item.element).font(face(size * 0.75))
+                            .padding(size * 0.035)
+                            .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: size * 0.05))
+                            .overlay(alignment: .center) { Rectangle().fill(.black).frame(height: 1) }
+                    }
+                }
+            case 4:
+                VStack(spacing: 0) {
+                    Text(parts.prefix(2).joined(separator: ":")).font(face(size * 0.75))
+                    Text(parts.last ?? "00").font(face(size * 0.35)).foregroundStyle(.gray)
+                }
+            default:
+                Text(parts.joined(separator: ":")).font(face(size))
+            }
+        }
+        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.01)
+        .foregroundStyle(.white)
+    }
     private static let clockFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_GB")
@@ -40,10 +84,8 @@ struct TimerView: View {
         if showClock {
             TimelineView(.periodic(from: .now, by: 0.2)) { context in
                 GeometryReader { g in
-                    Text(Self.clockFormat.string(from: context.date))
-                        .font(.system(size: min(g.size.width * 1.45, g.size.height * 1.12), weight: .heavy, design: .rounded))
-                        .monospacedDigit().minimumScaleFactor(0.01).lineLimit(1)
-                        .foregroundStyle(.white).padding(.horizontal, 16)
+                    clockFace(context.date, size: min(g.size.width * (clockStyle == 4 ? 0.34 : clockStyle == 1 ? 0.32 : 0.23), g.size.height * 0.65))
+                        .padding(.horizontal, 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -66,10 +108,9 @@ struct TimerView: View {
         .background(Color.black).contentShape(Rectangle())
         .ignoresSafeArea().statusBarHidden(true)
         .gesture(LongPressGesture(minimumDuration: 0.7).exclusively(before: TapGesture()).onEnded { value in
-            guard !showClock else { return }
             switch value {
-            case .first: stop(); taps = 0; settings = true
-            case .second: tap()
+            case .first: if !showClock { stop() }; taps = 0; settings = true
+            case .second: if !showClock { tap() }
             }
         })
         .highPriorityGesture(DragGesture(minimumDistance: 25).onEnded { value in
@@ -82,6 +123,27 @@ struct TimerView: View {
         .sheet(isPresented: $settings) {
             NavigationStack {
                 Form {
+                    if showClock {
+                        Section("Xem trước") {
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                clockFace(context.date, size: 38)
+                                    .frame(maxWidth: .infinity, minHeight: 100)
+                                    .background(.black)
+                            }
+                        }
+                        Section("Giao diện đồng hồ") {
+                            Picker("Kiểu hiển thị", selection: $clockStyle) {
+                                ForEach(Array(["Giờ : phút : giây", "Giờ : phút", "Giây nhỏ", "Flip Clock", "Hai dòng"].enumerated()), id: \.offset) { item in
+                                    Text(item.element).tag(item.offset)
+                                }
+                            }
+                            Picker("Kiểu chữ", selection: $clockFont) {
+                                ForEach(Array(["Hiện đại", "Thanh mảnh", "Bo tròn", "Kỹ thuật số (monospace)", "Cổ điển", "Đậm"].enumerated()), id: \.offset) { item in
+                                    Text(item.element).tag(item.offset)
+                                }
+                            }
+                        }
+                    } else {
                     Section("Tốc độ đếm") {
                         Picker("Số đếm mỗi giây", selection: $speed) {
                             ForEach([1.0, 5, 10, 20, 50, 100, 200, 500, 1000], id: \.self) { rate in
@@ -90,8 +152,9 @@ struct TimerView: View {
                         }
                         Text("0 → 9999: khoảng \(9999 / speed, specifier: "%.2f") giây")
                     }
+                    }
                 }
-                .navigationTitle("Cài đặt")
+                .navigationTitle(showClock ? "Đồng hồ" : "Cài đặt")
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { settings = false } } }
             }
             .preferredColorScheme(.dark)
